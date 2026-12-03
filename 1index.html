@@ -1,0 +1,804 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapa interactivo de terrenos</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#f3f6fb;color:#172033}
+header{background:#172554;color:white;padding:18px}
+header h1{margin:0 0 5px;font-size:22px}
+header p{margin:0;font-size:13px}
+main{display:grid;grid-template-columns:1.1fr 1fr;gap:14px;padding:14px}
+.panel{background:white;border:1px solid #dbe3ef;border-radius:12px;overflow:hidden}
+.panel-title{padding:14px;font-weight:bold;border-bottom:1px solid #ddd}
+#mapa{height:650px;width:100%}
+.side{min-width:0}
+.filters{padding:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:12px;font-weight:bold;display:block;margin-bottom:5px}
+select{width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:7px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px}
+.metric,.stat{background:#f1f5f9;padding:10px;border-radius:8px}
+.metric small,.stat small{display:block;font-size:10px;color:#64748b;margin-bottom:5px}
+.metric strong{font-size:15px}
+.stats{padding:0 12px 12px}
+.stats h3{font-size:14px}
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.stat b{font-size:13px}
+#interpretacion{font-size:11px;background:#f8fafc;padding:10px;margin-top:9px;line-height:1.5}
+#estado{font-size:12px;color:#64748b;padding:0 14px}
+.results{padding:0 14px 14px;max-height:350px;overflow:auto}
+.terrain{border:1px solid #dbe3ef;border-radius:9px;padding:10px;margin:8px 0}
+.terrain-head{font-size:12px;font-weight:bold}
+.prices{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0}
+.price{background:#f8fafc;padding:8px;border-radius:7px}
+.price small{display:block;font-size:10px;color:#64748b}
+.price b{font-size:14px}
+.detail{font-size:11px;line-height:1.6;color:#475569}
+.empty{padding:15px;text-align:center;color:#64748b;font-size:12px}
+@media(max-width:900px){
+main{grid-template-columns:1fr}
+#mapa{height:450px}
+}
+@media(max-width:500px){
+.grid{grid-template-columns:1fr}
+.metrics{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>Mapa interactivo de terrenos</h1>
+<p>Consulta y compara los terrenos de las siete zonas de tu base de datos.</p>
+</header>
+
+<main>
+
+<section class="panel">
+<div class="panel-title">Mapa de parroquias y sectores</div>
+<div id="mapa"></div>
+</section>
+
+<section class="panel side">
+
+<div class="panel-title">Filtros de búsqueda</div>
+
+<div class="filters">
+<div class="grid">
+
+<div>
+<label>Parroquia / sector</label>
+<select id="parroquia">
+<option value="">Todas las zonas</option>
+</select>
+</div>
+
+<div>
+<label>Plano - Irregular</label>
+<select id="forma">
+<option value="">Todos</option>
+<option>Plano</option>
+<option>Irregular</option>
+</select>
+</div>
+
+<div>
+<label>Urbano - Rural</label>
+<select id="tipo">
+<option value="">Todos</option>
+<option>Urbano</option>
+<option>Rural</option>
+</select>
+</div>
+
+<div>
+<label>Alcantarillado</label>
+<select id="alcantarillado">
+<option value="">Todos</option>
+<option>Si</option>
+<option>No</option>
+</select>
+</div>
+
+<div>
+<label>Servicios básicos</label>
+<select id="servicios">
+<option value="">Todos</option>
+<option>Si</option>
+<option>No</option>
+</select>
+</div>
+
+</div>
+</div>
+
+<div class="metrics">
+<div class="metric">
+<small>Terrenos encontrados</small>
+<strong id="cantidad">0</strong>
+</div>
+<div class="metric">
+<small>Promedio por m²</small>
+<strong id="promM2">—</strong>
+</div>
+<div class="metric">
+<small>Promedio total</small>
+<strong id="promTotal">—</strong>
+</div>
+</div>
+
+<div id="estado">Selecciona una parroquia.</div>
+
+<div class="stats">
+<h3>Medidas estadísticas de dispersión</h3>
+
+<div class="stats-grid">
+
+<div class="stat">
+<small>Desviación estándar por m²</small>
+<b id="sd">—</b>
+</div>
+
+<div class="stat">
+<small>Coeficiente de variación</small>
+<b id="cv">—</b>
+</div>
+
+<div class="stat">
+<small>Mediana por m²</small>
+<b id="mediana">—</b>
+</div>
+
+<div class="stat">
+<small>Rango por m²</small>
+<b id="rango">—</b>
+</div>
+
+<div class="stat">
+<small>Cuartil Q1</small>
+<b id="q1">—</b>
+</div>
+
+<div class="stat">
+<small>Cuartil Q3</small>
+<b id="q3">—</b>
+</div>
+
+<div class="stat">
+<small>Rango intercuartílico</small>
+<b id="ric">—</b>
+</div>
+
+<div class="stat">
+<small>Varianza por m²</small>
+<b id="varianza">—</b>
+</div>
+
+<div class="stat">
+<small>Desviación estándar del valor total</small>
+<b id="sdTotal">—</b>
+</div>
+
+</div>
+
+<div id="interpretacion">
+Las medidas se calculan automáticamente según los filtros seleccionados.
+</div>
+</div>
+
+<div class="results" id="resultados">
+<h3>Terrenos encontrados</h3>
+<div class="empty">Selecciona una parroquia o aplica filtros.</div>
+</div>
+
+</section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// ==========================================
+// 1. BASE DE DATOS: 195 TERRENOS
+// Orden: ID, metraje, valor, tipo, alcantarillado,
+// servicios, forma, parroquia, valor por m2
+// ==========================================
+
+const datos = [
+[1,3485,169000,"Rural","Si","Si","Plano","Tarqui",48.4935],
+[2,1333,95000,"Rural","Si","Si","Irregular","Tarqui",71.2678],
+[3,4243,45000,"Rural","No","Si","Irregular","Tarqui",10.6057],
+[4,1000,63900,"Rural","No","Si","Irregular","Tarqui",63.9],
+[5,160,13500,"Rural","Si","Si","Irregular","Tarqui",84.375],
+[6,1860,55000,"Rural","Si","Si","Irregular","Tarqui",29.5699],
+[7,3000,150000,"Rural","Si","No","Irregular","Tarqui",50],
+[8,5454,165000,"Rural","No","Si","Irregular","Tarqui",30.253],
+[9,1600,192000,"Rural","No","Si","Irregular","Tarqui",120],
+[10,1431,78000,"Rural","Si","Si","Plano","Tarqui",54.5073],
+[11,1000,90000,"Rural","Si","Si","Plano","Tarqui",90],
+[12,9500,330000,"Rural","Si","Si","Plano","Tarqui",34.7368],
+[13,6428,152675,"Rural","Si","Si","Plano","Tarqui",23.7516],
+[14,2256,82000,"Rural","Si","Si","Plano","Tarqui",36.3475],
+[15,1841,82000,"Rural","Si","Si","Irregular","Tarqui",44.541],
+[16,10000,330000,"Rural","Si","Si","Plano","Tarqui",33],
+[17,9000,35000,"Rural","Si","Si","Plano","Tarqui",3.8889],
+[18,1333,105000,"Rural","Si","Si","Irregular","Tarqui",78.7697],
+[19,674,119000,"Rural","Si","Si","Plano","Tarqui",176.5579],
+[20,18000,630000,"Rural","Si","Si","Plano","Tarqui",35],
+[21,3226,175000,"Rural","Si","Si","Plano","Tarqui",54.2467],
+[22,1200,78000,"Rural","Si","Si","Irregular","Tarqui",65],
+[23,1000,75000,"Rural","Si","Si","Plano","Tarqui",75],
+[24,26000,350000,"Rural","Si","Si","Plano","Tarqui",13.4615],
+[25,21000,220000,"Rural","Si","Si","Plano","Tarqui",10.4762],
+[26,20000,250000,"Rural","Si","Si","Irregular","Tarqui",12.5],
+[27,9000,35000,"Rural","Si","Si","Plano","Tarqui",3.8889],
+[28,82000,269000,"Rural","Si","Si","Irregular","Tarqui",3.2805],
+[29,80000,800000,"Rural","Si","Si","Irregular","Tarqui",10],
+[30,13333,117000,"Rural","Si","Si","Plano","Tarqui",8.7752],
+
+[31,4700,168000,"Rural","Si","Si","Irregular","Ricaurte",35.7447],
+[32,710,135000,"Rural","Si","Si","Plano","Ricaurte",190.1408],
+[33,357,67500,"Urbano","Si","Si","Plano","Ricaurte",189.0756],
+[34,1400,174000,"Rural","No","No","Irregular","Ricaurte",124.2857],
+[35,1640,2620400,"Rural","Si","Si","Plano","Ricaurte",1597.8049],
+[36,430,185000,"Urbano","Si","Si","Plano","Ricaurte",430.2326],
+[37,3231,115000,"Rural","No","No","Irregular","Ricaurte",35.5927],
+[38,253,73000,"Urbano","Si","Si","Plano","Ricaurte",288.5375],
+[39,669,74000,"Rural","No","Si","Plano","Ricaurte",110.6129],
+[40,2536,135000,"Rural","No","No","Plano","Ricaurte",53.2334],
+
+[41,406,128000,"Rural","Si","Si","Plano","San Joaquin",315.2709],
+[42,1000,168000,"Rural","Si","Si","Irregular","San Joaquin",168],
+[43,1000,280000,"Rural","Si","Si","Plano","San Joaquin",280],
+[44,1306,198000,"Rural","Si","Si","Irregular","San Joaquin",151.608],
+[45,1740,97000,"Rural","No","No","Irregular","San Joaquin",55.7471],
+[46,765,42000,"Rural","Si","Si","Plano","San Joaquin",54.902],
+[47,1592,92520,"Rural","No","Si","Irregular","San Joaquin",58.1156],
+[48,2400,138000,"Rural","No","Si","Irregular","San Joaquin",57.5],
+[49,710.3,42378,"Rural","Si","Si","Plano","San Joaquin",59.6621],
+[50,2100,120000,"Rural","Si","Si","Irregular","San Joaquin",57.1429],
+[51,1250,181250,"Rural","Si","Si","Plano","San Joaquin",145],
+[52,1015,147175,"Rural","Si","Si","Irregular","San Joaquin",145],
+[53,1000,145000,"Rural","Si","Si","Plano","San Joaquin",145],
+[54,1050,152250,"Rural","Si","Si","Irregular","San Joaquin",145],
+[55,835,121075,"Rural","Si","Si","Irregular","San Joaquin",145],
+[56,1436,398500,"Rural","Si","Si","Plano","San Joaquin",277.507],
+[57,1661,260000,"Rural","Si","Si","Plano","San Joaquin",156.5322],
+[58,980,160000,"Rural","Si","Si","Irregular","San Joaquin",163.2653],
+[59,1452,320000,"Rural","Si","Si","Plano","San Joaquin",220.3857],
+[60,706,285000,"Rural","Si","Si","Plano","San Joaquin",403.6827],
+[61,602,128000,"Rural","Si","Si","Irregular","San Joaquin",212.6246],
+[62,28000,7700000,"Rural","Si","Si","Plano","San Joaquin",275],
+[63,28000,4100000,"Rural","Si","Si","Plano","San Joaquin",146.4286],
+[64,975,175000,"Rural","Si","Si","Plano","San Joaquin",179.4872],
+[65,2900,680000,"Rural","Si","Si","Plano","San Joaquin",234.4828],
+[66,1100,140000,"Rural","Si","Si","Irregular","San Joaquin",127.2727],
+[67,650,169000,"Rural","Si","No","Plano","San Joaquin",260],
+[68,2000,250000,"Rural","No","No","Plano","San Joaquin",125],
+[69,671,148000,"Rural","Si","Si","Plano","San Joaquin",220.5663],
+[70,1000,180000,"Rural","No","No","Plano","San Joaquin",180],
+
+[71,9000,290000,"Rural","Si","Si","Irregular","Ricaurte",32.2222],
+[72,7743,1160000,"Rural","Si","Si","Plano","Ricaurte",149.8127],
+[73,941,175000,"Urbano","Si","Si","Plano","Ricaurte",185.9724],
+[74,1600,118000,"Rural","No","No","Plano","Ricaurte",73.75],
+[75,340.74,140000,"Urbano","Si","Si","Plano","Ricaurte",410.8705],
+[76,2200,450000,"Rural","No","No","Irregular","Ricaurte",204.5455],
+[77,941,175000,"Rural","Si","Si","Plano","Ricaurte",185.9724],
+[78,1500,220000,"Rural","No","No","Irregular","Ricaurte",146.6667],
+[79,5724,890000,"Rural","No","No","Irregular","Ricaurte",155.4857],
+[80,733,150000,"Rural","Si","Si","Plano","Ricaurte",204.6385],
+[81,2774.3,411500,"Rural","No","No","Irregular","Ricaurte",148.3257],
+
+[82,2940,2940000,"Urbano","Si","Si","Plano","El Batan",1000],
+[83,968,185000,"Urbano","Si","Si","Plano","El Batan",191.1157],
+[84,404,225000,"Urbano","Si","Si","Irregular","El Batan",556.9307],
+[85,700,685000,"Urbano","Si","Si","Plano","El Batan",978.5714],
+[86,4495,900000,"Urbano","Si","Si","Plano","El Batan",200.2225],
+[87,7743,1100000,"Rural","Si","Si","Plano","Ricaurte",142.0638],
+[88,1601,320000,"Rural","No","Si","Plano","Ricaurte",199.8751],
+[89,2532,700000,"Rural","No","Si","Plano","Ricaurte",276.4613],
+[90,1600,225000,"Rural","Si","Si","Plano","Ricaurte",140.625],
+[91,240,49000,"Rural","Si","Si","Plano","Ricaurte",204.1667],
+[92,1300,390000,"Rural","Si","Si","Plano","Ricaurte",300],
+[93,9500,290000,"Rural","Si","Si","Plano","Ricaurte",30.5263],
+[94,2301,655000,"Rural","Si","Si","Plano","Ricaurte",284.6588],
+[95,1929,90000,"Rural","No","No","Irregular","Ricaurte",46.6563],
+[96,150,195000,"Urbano","Si","Si","Plano","El Batan",1300],
+[97,152,143000,"Urbano","Si","Si","Plano","El Batan",940.7895],
+[98,147,135000,"Urbano","Si","Si","Plano","El Batan",918.3673],
+[99,985,1000000,"Urbano","Si","No","Plano","El Batan",1015.2284],
+[100,396,380000,"Urbano","Si","Si","Plano","El Batan",959.596],
+
+[101,950,238000,"Rural","Si","Si","Plano","El Valle",250.5263],
+[102,1980,157000,"Rural","Si","Si","Irregular","El Valle",79.2929],
+[103,676,67000,"Rural","No","No","Irregular","El Valle",99.1124],
+[104,496,62000,"Rural","Si","Si","Irregular","El Valle",125],
+[105,2307.54,148000,"Rural","Si","Si","Irregular","El Valle",64.1376],
+[106,1608.33,67000,"Rural","Si","Si","Irregular","El Valle",41.6581],
+[107,3098,240000,"Rural","Si","Si","Plano","El Valle",77.4693],
+[108,1553.09,105000,"Rural","Si","Si","Irregular","El Valle",67.6072],
+[109,560,45000,"Rural","Si","Si","Irregular","El Valle",80.3571],
+[110,2870,220000,"Rural","Si","No","Irregular","El Valle",76.6551],
+[111,625,78000,"Rural","Si","Si","Plano","El Valle",124.8],
+[112,1047,48000,"Rural","Si","Si","Irregular","El Valle",45.8453],
+[113,17946,89000,"Rural","No","No","Irregular","El Valle",4.9593],
+[114,4300,320000,"Rural","Si","Si","Irregular","El Valle",74.4186],
+[115,1381,53000,"Rural","Si","Si","Plano","El Valle",38.378],
+[116,1700,120000,"Rural","No","No","Plano","El Valle",70.5882],
+[117,8800,530000,"Rural","Si","Si","Plano","El Valle",60.2273],
+[118,1370,110000,"Rural","Si","Si","Plano","El Valle",80.292],
+[119,1560,120000,"Rural","No","No","Irregular","El Valle",76.9231],
+[120,1980,178200,"Rural","Si","Si","Plano","El Valle",90],
+[121,1608,67000,"Rural","Si","Si","Plano","El Valle",41.6667],
+[122,983.32,79900,"Rural","No","No","Irregular","El Valle",81.2553],
+[123,520,48500,"Rural","Si","Si","Irregular","El Valle",93.2692],
+[124,644,79990,"Rural","No","Si","Irregular","El Valle",124.2081],
+[125,215,9900,"Rural","Si","Si","Irregular","El Valle",46.0465],
+[126,6501.21,360000,"Rural","Si","Si","Plano","El Valle",55.3743],
+[127,1320,105000,"Rural","Si","No","Plano","El Valle",79.5455],
+[128,1685,60770,"Rural","Si","Si","Irregular","El Valle",36.0653],
+[129,2000,175000,"Rural","Si","Si","Irregular","El Valle",87.5],
+[130,983.23,79900,"Rural","No","Si","Irregular","El Valle",81.2628],
+
+[131,1305,650000,"Urbano","Si","Si","Plano","El Batan",498.0843],
+[132,985,270000,"Urbano","No","No","Plano","El Batan",274.1117],
+[133,318,470000,"Urbano","Si","Si","Plano","El Batan",1477.9874],
+[134,210,161000,"Urbano","No","No","Plano","El Batan",766.6667],
+[135,294,230000,"Urbano","Si","Si","Plano","El Batan",782.3129],
+[136,453,180000,"Urbano","Si","Si","Irregular","San Joaquin",397.351],
+[137,350,130000,"Urbano","Si","Si","Plano","San Joaquin",371.4286],
+[138,4495,900000,"Urbano","Si","Si","Plano","San Joaquin",200.2225],
+[139,570,295000,"Urbano","Si","Si","Plano","San Joaquin",517.5439],
+[140,1800,52000,"Urbano","Si","Si","Plano","San Joaquin",28.8889],
+[141,570,295000,"Urbano","Si","No","Plano","El Batan",517.5439],
+[142,432,125000,"Urbano","Si","Si","Plano","El Batan",289.3519],
+[143,2468,475000,"Rural","No","No","Plano","El Batan",192.4635],
+[144,246,179000,"Urbano","Si","Si","Plano","El Batan",727.6423],
+[145,283,350000,"Urbano","Si","Si","Plano","El Batan",1236.7491],
+
+[146,1600,192000,"Rural","Si","No","Irregular","Turi",120],
+[147,6920,400000,"Rural","No","Si","Irregular","Turi",57.8035],
+[148,5600,550000,"Urbano","No","No","Irregular","Turi",98.2143],
+[149,240,20000,"Urbano","No","No","Plano","Turi",83.3333],
+[150,246.25,38000,"Rural","No","Si","Plano","Turi",154.3147],
+[151,375,30000,"Rural","No","No","Irregular","Turi",80],
+[152,1749,310000,"Rural","No","No","Irregular","Turi",177.2441],
+[153,462,20000,"Urbano","Si","Si","Plano","Turi",43.29],
+[154,1500,42000,"Rural","Si","Si","Plano","Turi",28],
+[155,1900,35000,"Rural","No","No","Irregular","Turi",18.4211],
+[156,766,160000,"Rural","Si","Si","Plano","Turi",208.8773],
+[157,224,28500,"Rural","No","Si","Irregular","Turi",127.2321],
+[158,2812,450000,"Rural","No","Si","Irregular","Turi",160.0284],
+[159,670,52000,"Rural","No","Si","Irregular","Turi",77.6119],
+[160,240,20000,"Rural","No","Si","Irregular","Turi",83.3333],
+[161,5000,250000,"Rural","No","Si","Plano","Turi",50],
+[162,769.88,84000,"Rural","Si","Si","Plano","Turi",109.1079],
+[163,598.94,164000,"Rural","No","No","Plano","Turi",273.8171],
+[164,1800,640000,"Rural","No","Si","Plano","Turi",355.5556],
+[165,293,75000,"Rural","No","No","Irregular","Turi",255.9727],
+
+[166,213,16036,"Rural","Si","Si","Irregular","Santa Isabel",75.2864],
+[167,315,20265,"Rural","Si","Si","Irregular","Santa Isabel",64.3333],
+[168,207,20265,"Rural","Si","Si","Irregular","Santa Isabel",97.8986],
+[169,1230.4,25000,"Rural","No","No","Irregular","Santa Isabel",20.3186],
+[170,336,25200,"Rural","Si","Si","Irregular","Santa Isabel",75],
+[171,345,25939,"Rural","Si","Si","Plano","Santa Isabel",75.1855],
+[172,345,26483,"Rural","Si","Si","Plano","Santa Isabel",76.7623],
+[173,361,27097,"Rural","Si","Si","Plano","Santa Isabel",75.0609],
+[174,454,34056,"Rural","Si","Si","Plano","Santa Isabel",75.0132],
+[175,958,45000,"Rural","No","Si","Plano","Santa Isabel",46.9729],
+[176,1247,47000,"Rural","Si","Si","Irregular","Santa Isabel",37.6905],
+[177,1060,47697,"Rural","No","Si","Plano","Santa Isabel",44.9972],
+[178,2758,48000,"Rural","No","Si","Irregular","Santa Isabel",17.4039],
+[179,4200,48500,"Rural","No","Si","Irregular","Santa Isabel",11.5476],
+[180,3517,59789,"Rural","No","Si","Irregular","Santa Isabel",17],
+[181,4005,56070,"Rural","Si","Si","Plano","Santa Isabel",14],
+[182,1956,58960,"Rural","No","Si","Irregular","Santa Isabel",30.1431],
+[183,2500,75000,"Rural","Si","Si","Irregular","Santa Isabel",30],
+[184,2522,75664,"Rural","Si","Si","Plano","Santa Isabel",30.0016],
+[185,1766,76000,"Rural","No","Si","Plano","Santa Isabel",43.0351],
+[186,1597,130000,"Rural","No","Si","Plano","Santa Isabel",81.4026],
+[187,1969,118146,"Rural","No","No","Plano","Santa Isabel",60.003],
+[188,9691,115000,"Rural","No","No","Irregular","Santa Isabel",11.8667],
+[189,5000,90000,"Rural","No","No","Plano","Santa Isabel",18],
+[190,3009,144990,"Rural","No","Si","Plano","Santa Isabel",48.1854],
+[191,4200,48500,"Rural","Si","Si","Irregular","Santa Isabel",11.5476],
+[192,6660,150000,"Rural","No","No","Irregular","Santa Isabel",22.5225],
+[193,5000,90000,"Rural","No","No","Plano","Santa Isabel",18],
+[194,1956,58860,"Rural","No","No","Plano","Santa Isabel",30.092],
+[195,5000,250000,"Rural","No","Si","Plano","Santa Isabel",50]
+];
+
+// ==========================================
+// 2. CONVERTIR DATOS EN OBJETOS
+// ==========================================
+
+const terrenos = datos.map(d => ({
+ id:d[0], metraje:d[1], valor:d[2],
+ tipo:d[3], alcantarillado:d[4],
+ servicios:d[5], forma:d[6],
+ parroquia:d[7], m2:d[8]
+}));
+
+const parroquias = [...new Set(terrenos.map(t=>t.parroquia))];
+
+const colores = [
+ "#ef476f","#06d6a0","#ffd166",
+ "#118ab2","#9b5de5","#f78c6b","#5c7cfa"
+];
+
+const colorParroquia = {};
+parroquias.forEach((p,i)=>colorParroquia[p]=colores[i]);
+
+const $ = id => document.getElementById(id);
+
+// Llenar selector
+parroquias.forEach(p=>{
+ const op=document.createElement("option");
+ op.value=p;
+ op.textContent=p;
+ $("parroquia").appendChild(op);
+});
+
+// ==========================================
+// 3. MAPA INTERACTIVO
+// ==========================================
+
+const mapa=L.map("mapa").setView([-2.95,-79.15],9);
+
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+ attribution:"© OpenStreetMap"
+}).addTo(mapa);
+
+function normalizar(v){
+ return String(v||"")
+ .normalize("NFD")
+ .replace(/[\u0300-\u036f]/g,"")
+ .toUpperCase().trim();
+}
+
+function nombreFeature(f){
+ const p=f.properties||{};
+ return p.DPA_DESPAR||p.parroquia||
+ p.PARROQUIA||p.name||p.NAME||"";
+}
+
+function buscarParroquia(nombre){
+ const n=normalizar(nombre);
+ return parroquias.find(p=>normalizar(p)===n) || null;
+}
+
+function estilo(feature){
+ const p=buscarParroquia(nombreFeature(feature));
+ return {
+  color:"#263238",
+  weight:1.5,
+  fillColor:colorParroquia[p]||"#cccccc",
+  fillOpacity:0.78
+ };
+}
+
+let capas=[];
+
+function agregarCapa(geojson,esSantaIsabel=false){
+ const features=geojson.features.filter(f=>{
+  return esSantaIsabel ||
+  buscarParroquia(nombreFeature(f));
+ });
+
+ const capa=L.geoJSON({
+  type:"FeatureCollection",
+  features:features
+ },{
+  style:f=>{
+   if(esSantaIsabel){
+    return {
+     color:"#263238",
+     weight:1.5,
+     fillColor:colorParroquia["Santa Isabel"],
+     fillOpacity:0.78
+    };
+   }
+   return estilo(f);
+  },
+  onEachFeature:(feature,layer)=>{
+   const nombre=esSantaIsabel
+    ?"Santa Isabel"
+    :buscarParroquia(nombreFeature(feature));
+
+   if(!nombre)return;
+
+   layer.bindTooltip(nombre,{sticky:true});
+
+   layer.on("mouseover",()=>{
+    layer.setStyle({
+     weight:3,
+     color:"#111827",
+     fillOpacity:0.95
+    });
+   });
+
+   layer.on("mouseout",()=>{
+    layer.setStyle(esSantaIsabel?{
+     color:"#263238",
+     weight:1.5,
+     fillColor:colorParroquia["Santa Isabel"],
+     fillOpacity:0.78
+    }:estilo(feature));
+   });
+
+   layer.on("click",()=>{
+    $("parroquia").value=nombre;
+    actualizar();
+   });
+  }
+ }).addTo(mapa);
+
+ capas.push(capa);
+}
+
+async function cargarMapa(){
+
+ const fuentes=[
+ {
+  url:"https://services7.arcgis.com/iFGeGXTAJXnjq0YN/ArcGIS/rest/services/Parroquias_del_Ecuador/FeatureServer/0/query?where=DPA_CANTON%3D%270101%27&outFields=DPA_DESPAR%2CDPA_PARROQ%2CDPA_CANTON&returnGeometry=true&outSR=4326&f=geojson",
+  santa:false
+ },
+ {
+  url:"https://raw.githubusercontent.com/wf-farez/poblacion-cuenca/main/raw/parraquias_urbanas.geojson",
+  santa:false
+ },
+ {
+  url:"https://services7.arcgis.com/iFGeGXTAJXnjq0YN/ArcGIS/rest/services/Parroquias_del_Ecuador/FeatureServer/0/query?where=DPA_CANTON%3D%270115%27&outFields=DPA_DESPAR%2CDPA_PARROQ%2CDPA_CANTON&returnGeometry=true&outSR=4326&f=geojson",
+  santa:true
+ }
+ ];
+
+ for(const fuente of fuentes){
+  try{
+   const respuesta=await fetch(fuente.url);
+   if(!respuesta.ok)continue;
+   const geojson=await respuesta.json();
+   if(geojson.features?.length){
+    agregarCapa(geojson,fuente.santa);
+   }
+  }catch(error){
+   console.log("No se pudo cargar una capa:",error);
+  }
+ }
+
+ if(capas.length){
+  const grupo=L.featureGroup(capas);
+  mapa.fitBounds(grupo.getBounds(),{padding:[15,15]});
+ }
+}
+
+// ==========================================
+// 4. FUNCIONES ESTADÍSTICAS
+// ==========================================
+
+function dinero(n){
+ return new Intl.NumberFormat("es-EC",{
+  style:"currency",
+  currency:"USD",
+  maximumFractionDigits:2
+ }).format(n);
+}
+
+function formato(n){
+ return Number(n).toLocaleString("es-EC",{
+  maximumFractionDigits:2
+ });
+}
+
+function media(a){
+ return a.length
+ ?a.reduce((s,x)=>s+x,0)/a.length
+ :null;
+}
+
+function desviacion(a){
+ if(a.length<2)return null;
+
+ const m=media(a);
+
+ return Math.sqrt(
+  a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1)
+ );
+}
+
+function cuantil(a,q){
+ if(!a.length)return null;
+
+ const x=[...a].sort((a,b)=>a-b);
+ const pos=(x.length-1)*q;
+ const inferior=Math.floor(pos);
+ const superior=Math.ceil(pos);
+
+ return x[inferior]+
+ (x[superior]-x[inferior])*(pos-inferior);
+}
+
+// ==========================================
+// 5. APLICAR FILTROS Y CALCULAR RESULTADOS
+// ==========================================
+
+function actualizar(){
+
+ const filtros={
+  parroquia:$("parroquia").value,
+  forma:$("forma").value,
+  tipo:$("tipo").value,
+  alc:$("alcantarillado").value,
+  servicios:$("servicios").value
+ };
+
+ const lista=terrenos.filter(t=>
+  (!filtros.parroquia||t.parroquia===filtros.parroquia)&&
+  (!filtros.forma||normalizar(t.forma)===normalizar(filtros.forma))&&
+  (!filtros.tipo||normalizar(t.tipo)===normalizar(filtros.tipo))&&
+  (!filtros.alc||normalizar(t.alcantarillado)===normalizar(filtros.alc))&&
+  (!filtros.servicios||normalizar(t.servicios)===normalizar(filtros.servicios))
+ );
+
+ const precios=lista.map(t=>t.m2);
+ const valores=lista.map(t=>t.valor);
+
+ const promedio=media(precios);
+ const promedioTotal=media(valores);
+ const sd=desviacion(precios);
+ const sdTotal=desviacion(valores);
+
+ const q1=cuantil(precios,0.25);
+ const q3=cuantil(precios,0.75);
+ const mediana=cuantil(precios,0.5);
+
+ const cv=sd!==null&&promedio!==0
+ ?sd/Math.abs(promedio)*100:null;
+
+ // Resultados principales
+ $("cantidad").textContent=lista.length;
+
+ $("promM2").textContent=
+ promedio===null?"—":dinero(promedio);
+
+ $("promTotal").textContent=
+ promedioTotal===null?"—":dinero(promedioTotal);
+
+ // Estadísticas
+ $("sd").textContent=
+ sd===null?"—":dinero(sd);
+
+ $("cv").textContent=
+ cv===null?"—":formato(cv)+"%";
+
+ $("mediana").textContent=
+ mediana===null?"—":dinero(mediana);
+
+ $("rango").textContent=
+ precios.length
+ ?dinero(Math.max(...precios)-Math.min(...precios))
+ :"—";
+
+ $("q1").textContent=q1===null?"—":dinero(q1);
+ $("q3").textContent=q3===null?"—":dinero(q3);
+
+ $("ric").textContent=
+ q1===null?"—":dinero(q3-q1);
+
+ $("varianza").textContent=
+ sd===null?"—":formato(sd**2)+" USD²";
+
+ $("sdTotal").textContent=
+ sdTotal===null?"—":dinero(sdTotal);
+
+ // Interpretación del coeficiente de variación
+ let interpretacion="";
+
+ if(cv===null){
+  interpretacion="Se necesitan al menos dos registros para calcular la dispersión.";
+ }else if(cv<15){
+  interpretacion="Dispersión relativamente baja. Los precios por m² son comparativamente homogéneos.";
+ }else if(cv<30){
+  interpretacion="Dispersión moderada. Existen diferencias apreciables entre los precios.";
+ }else{
+  interpretacion="Dispersión alta. Los precios por m² presentan diferencias considerables.";
+ }
+
+ $("interpretacion").textContent=
+ interpretacion+
+ " El CV se calcula como (desviación estándar / media) × 100. Se utiliza la desviación estándar muestral.";
+
+ $("estado").textContent=
+ (filtros.parroquia?"Zona: "+filtros.parroquia+". ":"Todas las zonas. ")+
+ lista.length+" terrenos encontrados.";
+
+ // ==========================================
+ // 6. MOSTRAR TERRENOS
+ // ==========================================
+
+ const contenedor=$("resultados");
+
+ contenedor.innerHTML="<h3>Terrenos encontrados</h3>";
+
+ if(!lista.length){
+  contenedor.innerHTML+=
+  '<div class="empty">No existen terrenos con esos filtros.</div>';
+  return;
+ }
+
+ lista.forEach(t=>{
+
+  const tarjeta=document.createElement("article");
+  tarjeta.className="terrain";
+
+  const encabezado=document.createElement("div");
+  encabezado.className="terrain-head";
+  encabezado.textContent=
+  "Terreno #"+t.id+" · "+t.parroquia;
+
+  tarjeta.appendChild(encabezado);
+
+  const preciosHTML=document.createElement("div");
+  preciosHTML.className="prices";
+
+  preciosHTML.innerHTML=`
+   <div class="price">
+    <small>Valor por m²</small>
+    <b>${dinero(t.m2)}</b>
+   </div>
+   <div class="price">
+    <small>Valor total</small>
+    <b>${dinero(t.valor)}</b>
+   </div>
+  `;
+
+  tarjeta.appendChild(preciosHTML);
+
+  const detalle=document.createElement("div");
+  detalle.className="detail";
+
+  detalle.textContent=
+   "Metraje: "+formato(t.metraje)+" m²"+
+   " · "+t.forma+
+   " · "+t.tipo+
+   " · Alcantarillado: "+t.alcantarillado+
+   " · Servicios básicos: "+t.servicios;
+
+  tarjeta.appendChild(detalle);
+  contenedor.appendChild(tarjeta);
+
+ });
+
+}
+
+// ==========================================
+// 7. ACTIVAR FILTROS
+// ==========================================
+
+[
+ "parroquia",
+ "forma",
+ "tipo",
+ "alcantarillado",
+ "servicios"
+].forEach(id=>{
+ $(id).addEventListener("change",actualizar);
+});
+
+// INICIAR
+actualizar();
+cargarMapa();
+
+</script>
+</body>
+</html>
